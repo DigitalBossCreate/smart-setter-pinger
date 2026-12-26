@@ -16,4 +16,27 @@ jobs:
         env:
           SMART_CRON_SECRET: ${{ secrets.SMART_CRON_SECRET }}
         run: |
-          curl --fail-with-body --silent --show-error --request POST --header "Authorization: Bearer ${SMART_CRON_SECRET}" "https://smart-setter-os.vercel.app/api/cron-sync"
+          # Evitar curl (43): un secreto pegado con saltos de linea, espacios
+          # o el prefijo "Bearer " invalida el header Authorization.
+          secret=$(printf '%s' "$SMART_CRON_SECRET" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^[Bb][Ee][Aa][Rr][Ee][Rr][[:space:]]*//')
+          if [ -z "$secret" ]; then
+            echo "::error::Falta el secreto SMART_CRON_SECRET (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          # Reintentar fallos transitorios del endpoint/Evolution (p. ej. 502)
+          # sin ocultar un fallo persistente: si los 3 intentos fallan, el job falla.
+          status=1
+          for attempt in 1 2 3; do
+            echo "Intento $attempt/3"
+            if curl --fail-with-body --silent --show-error --max-time 60 --request POST --header "Authorization: Bearer ${secret}" "https://smart-setter-os.vercel.app/api/cron-sync"; then
+              echo
+              exit 0
+            else
+              status=$?
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep 20
+            fi
+          done
+          echo "::error::cron-sync fallo tras 3 intentos (ultimo codigo curl: $status)."
+          exit "$status"
