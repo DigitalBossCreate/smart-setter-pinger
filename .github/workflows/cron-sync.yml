@@ -1,0 +1,19 @@
+name: Smart Cron Sync Pinger
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Llamar endpoint cron-sync
+        env:
+          SMART_CRON_SECRET: ${{ secrets.SMART_CRON_SECRET }}
+        run: |
+          curl --fail-with-body --silent --show-error --request POST --header "Authorization: Bearer ${SMART_CRON_SECRET}" "https://smart-setter-os.vercel.app/api/cron-sync"
